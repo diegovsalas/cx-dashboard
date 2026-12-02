@@ -2856,6 +2856,18 @@ function tkOpenModal(idx){
   h+='</div>';
   h+='<div style="display:flex;align-items:center;gap:12px;margin-top:8px"><input class="finput" id="tk-suc-in" placeholder="Sucursal" value="'+esc(r.empresa||'')+'" onchange="tkChangeSucursal(this,\''+esc(r.folio)+'\')" style="margin:0;max-width:280px"'+(puedeEditar()?'':' disabled')+'><span class="status-msg" id="tk-suc-msg"></span></div>';
   h+='</div>';
+  // Categoría de solución — obligatoria para cerrar incidencias de CX (trigger cx_regla_cierre_completo)
+  if(!/cancelac/i.test(r.tipo||'')&&(r.canal_origen||'cx')==='cx'){
+    var curCatSol=r.categoria_solucion||'';
+    h+='<div class="detail-item full" style="background:var(--surface2);padding:14px;border-radius:6px;margin-bottom:8px;border:1px solid var(--border)">';
+    h+='<div class="detail-label">Categoría de solución <span style="font-weight:400;color:var(--text3)">· obligatoria para cerrar</span></div>';
+    h+='<div style="display:flex;align-items:center;gap:12px;margin-top:4px">';
+    h+='<select class="status-select" id="tk-catsol-sel" onchange="tkChangeCatSol(this,\''+esc(r.folio)+'\')"'+(puedeEditar()?'':' disabled')+'>';
+    h+='<option value="">Sin asignar</option>';
+    CATEGORIAS_SOLUCION.forEach(c=>{h+='<option value="'+esc(c)+'"'+(curCatSol===c?' selected':'')+'>'+esc(c)+'</option>';});
+    if(curCatSol&&CATEGORIAS_SOLUCION.indexOf(curCatSol)<0)h+='<option value="'+esc(curCatSol)+'" selected>'+esc(curCatSol)+'</option>';
+    h+='</select><span class="status-msg" id="tk-catsol-msg"></span></div></div>';
+  }
   // Reclasificar tipo — admin only
   if(puedeEditar()){
     var tsActual=CXMetrics.category(r.tipo);
@@ -2961,6 +2973,24 @@ async function tkChangeTipoSolicitud(){
     _refreshVista();
   }catch(e){
     msgEl.textContent='Error: '+e.message;msgEl.style.color='var(--red)';document.getElementById('tk-ts-sel').value=actualTS;
+  }
+}
+
+// Mismo catálogo que el bot (calidad_datos.CATEGORIAS_SOLUCION)
+const CATEGORIAS_SOLUCION=['Logística e Instalación','Mantenimiento y Limpieza','Percepción y Preferencias del Cliente','Manipulación Externa','Remplazo de equipo Dañado'];
+async function tkChangeCatSol(el,folio){
+  var r=tkAll.find(t=>t.folio===folio);if(!r)return;
+  var nueva=el.value||null;
+  var msgEl=el.parentElement.querySelector('.status-msg');
+  msgEl.textContent='Guardando...';msgEl.style.color='var(--blue)';
+  try{
+    const{error}=await sb.from('tickets').update({categoria_solucion:nueva}).eq('folio',r.folio);
+    if(error)throw error;
+    r.categoria_solucion=nueva;
+    msgEl.textContent='✓ Guardado';msgEl.style.color='var(--green)';
+    setTimeout(()=>{if(msgEl)msgEl.textContent='';},2000);
+  }catch(e){
+    msgEl.textContent='Error: '+e.message;msgEl.style.color='var(--red)';
   }
 }
 
