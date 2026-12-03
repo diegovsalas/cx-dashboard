@@ -1660,7 +1660,7 @@ function cxSimplifyCancellation(r){
   if(!puedeEditar())manage.querySelector('.cancel-help').textContent='Consulta del caso. Tu usuario no tiene permiso para modificar la gestión.';
   add(manage,take('Comentarios de Seguimiento'));
   var comment=manage.querySelector('#reg-comentarios');if(comment)comment.placeholder='Qué se hizo y cuál es el siguiente paso (responsable y fecha).';
-  var retention=folded('Retención · diagnóstico, oferta y causa');
+  var retention=folded('Retención · diagnóstico, oferta y causa — diagnóstico previo y oferta obligatorios para cerrar');
   var retentionBlock=take('🎯 Retención de Cliente');
   var effective=document.getElementById('reg-fecha-efectiva');
   var effectiveBlock=effective?effective.closest('div').parentElement:null;
@@ -1711,6 +1711,12 @@ async function cxSaveCancellation(){
     var pair=CXMetrics.cancelWorkflow(document.getElementById('cancel-stage').value,document.getElementById('reg-stcanc-sel').value,document.getElementById('cancel-confirm').checked);Object.assign(update,pair);CXMetrics.validateCancelDate(pair.status,pair.status_cancelacion,document.getElementById('reg-fecha-efectiva').value);
       if(CXMetrics.closed(pair.status)&&_cxFaltaIdentidad(r)&&!/resuelt|cerrad/i.test(r._tk.estatus||''))throw new Error('Captura la zona y la sucursal antes de cerrar.');
       if(r._source==='whatsapp'&&CXMetrics.closed(pair.status)&&!CXMetrics.hasCancelReason('categoria' in update?update.categoria:(r.categora||(r._tk&&r._tk.categoria))))throw new Error('Selecciona el motivo de cancelación antes de cerrar.');
+      // Retención obligatoria al cerrar (trigger cx_regla_cierre_completo): decir DÓNDE se llena.
+      if(r._source==='whatsapp'&&CXMetrics.closed(pair.status)&&(r._canal||'cx')==='cx'&&!/resuelt|cerrad/i.test((r._tk&&r._tk.estatus)||'')){
+        var valor=(id,col)=>{var el=document.getElementById(id);return String(el?el.value:(r[col]||(r._tk&&r._tk[col])||'')).trim();};
+        var faltan=[['reg-diag-previo','diagnostico_previo_cancelacion','el Diagnóstico previo'],['reg-oferta','oferta_retencion','la Oferta de retención']].filter(f=>!valor(f[0],f[1]));
+        if(faltan.length){_cxResaltar(faltan.map(f=>f[0]));throw new Error('Antes de cerrar llena '+faltan.map(f=>f[2]).join(' y ')+' en la sección «Retención · diagnóstico, oferta y causa» (ya la abrí y resalté). Si no hubo oferta, escribe «Sin oferta».');}
+      }
       if(!('categoria' in update)||r._source!=='whatsapp')delete update.categoria;
       if(CXMetrics.closed(pair.status)){update.resolved_at=r._tk&&r._tk.resolved_at||r.fecha_de_solucion||new Date().toISOString();}else update.resolved_at=null;
     }else{delete update.status;delete update.status_cancelacion;delete update.categoria;}
@@ -2843,6 +2849,19 @@ function tkOpenModal(idx){
   }
   if(puedeEditar())h+='<span class="status-msg" id="tk-status-msg"></span>';
   h+='</div></div>';
+  // Categoría de solución — junto al Status porque es obligatoria para cerrar incidencias de CX
+  // (trigger cx_regla_cierre_completo). Los agentes no la encontraban cuando estaba más abajo.
+  if(_tkPideCatSol(r)){
+    var curCatSol=r.categoria_solucion||'';
+    h+='<div class="detail-item full" id="tk-catsol-box" style="background:var(--surface2);padding:14px;border-radius:6px;margin-bottom:8px;border:1px solid '+(curCatSol?'var(--border)':'var(--amber)')+'">';
+    h+='<div class="detail-label">Categoría de solución <span style="font-weight:400;color:'+(curCatSol?'var(--text3)':'#92400e')+'">· '+(curCatSol?'obligatoria para cerrar':'⚠️ elígela antes de cerrar el ticket')+'</span></div>';
+    h+='<div style="display:flex;align-items:center;gap:12px;margin-top:4px">';
+    h+='<select class="status-select" id="tk-catsol-sel" onchange="tkChangeCatSol(this,\''+esc(r.folio)+'\')"'+(puedeEditar()?'':' disabled')+'>';
+    h+='<option value="">Sin asignar</option>';
+    CATEGORIAS_SOLUCION.forEach(c=>{h+='<option value="'+esc(c)+'"'+(curCatSol===c?' selected':'')+'>'+esc(c)+'</option>';});
+    if(curCatSol&&CATEGORIAS_SOLUCION.indexOf(curCatSol)<0)h+='<option value="'+esc(curCatSol)+'" selected>'+esc(curCatSol)+'</option>';
+    h+='</select><span class="status-msg" id="tk-catsol-msg"></span></div></div>';
+  }
   // Zona editable
   var curZona=r.zona||'';
   h+='<div class="detail-item full" style="background:var(--surface2);padding:14px;border-radius:6px;margin-bottom:8px;border:1px solid var(--border)">';
@@ -2856,18 +2875,6 @@ function tkOpenModal(idx){
   h+='</div>';
   h+='<div style="display:flex;align-items:center;gap:12px;margin-top:8px"><input class="finput" id="tk-suc-in" placeholder="Sucursal" value="'+esc(r.empresa||'')+'" onchange="tkChangeSucursal(this,\''+esc(r.folio)+'\')" style="margin:0;max-width:280px"'+(puedeEditar()?'':' disabled')+'><span class="status-msg" id="tk-suc-msg"></span></div>';
   h+='</div>';
-  // Categoría de solución — obligatoria para cerrar incidencias de CX (trigger cx_regla_cierre_completo)
-  if(!/cancelac/i.test(r.tipo||'')&&(r.canal_origen||'cx')==='cx'){
-    var curCatSol=r.categoria_solucion||'';
-    h+='<div class="detail-item full" style="background:var(--surface2);padding:14px;border-radius:6px;margin-bottom:8px;border:1px solid var(--border)">';
-    h+='<div class="detail-label">Categoría de solución <span style="font-weight:400;color:var(--text3)">· obligatoria para cerrar</span></div>';
-    h+='<div style="display:flex;align-items:center;gap:12px;margin-top:4px">';
-    h+='<select class="status-select" id="tk-catsol-sel" onchange="tkChangeCatSol(this,\''+esc(r.folio)+'\')"'+(puedeEditar()?'':' disabled')+'>';
-    h+='<option value="">Sin asignar</option>';
-    CATEGORIAS_SOLUCION.forEach(c=>{h+='<option value="'+esc(c)+'"'+(curCatSol===c?' selected':'')+'>'+esc(c)+'</option>';});
-    if(curCatSol&&CATEGORIAS_SOLUCION.indexOf(curCatSol)<0)h+='<option value="'+esc(curCatSol)+'" selected>'+esc(curCatSol)+'</option>';
-    h+='</select><span class="status-msg" id="tk-catsol-msg"></span></div></div>';
-  }
   // Reclasificar tipo — admin only
   if(puedeEditar()){
     var tsActual=CXMetrics.category(r.tipo);
@@ -2929,12 +2936,17 @@ async function tkDeleteRecord(){
 async function tkChangeStatus(){
   var r=tkFiltered[_tkModalIdx];if(!r)return;
   if(/cancelac/i.test(r.tipo||'')){var mapped=allData.find(d=>d._tk===r);if(mapped){regDisplayed=[mapped];regOpenModal(0);}return;}
-  var newStatus=document.getElementById('tk-status-sel').value;
+  var selEl=document.getElementById('tk-status-sel');
+  var newStatus=selEl.value;
   var msgEl=document.getElementById('tk-status-msg');
+  var faltaCat=()=>{selEl.value=r.estatus||'';msgEl.textContent='⬇ Antes de cerrar elige la Categoría de solución (aquí abajo)';msgEl.style.color='#92400e';_cxResaltar(['tk-catsol-sel']);};
+  var cierra=['Resuelto','Cerrado'].includes(newStatus)&&!/resuelt|cerrad/i.test(r.estatus||'');
+  if(cierra&&_tkPideCatSol(r)&&!String(r.categoria_solucion||'').trim()){faltaCat();return;}
   msgEl.textContent='Guardando...';msgEl.style.color='var(--blue)';
   try{
     var fields={estatus:newStatus,resolved_at:['Resuelto','Cerrado'].includes(newStatus)?(r.resolved_at||new Date().toISOString()):null};
     const{error}=await sb.from('tickets').update(fields).eq('folio',r.folio);
+    if(error&&/categor[ií]a de soluci[oó]n/i.test(error.message||'')){faltaCat();return;}
     if(error)throw error;
     r.estatus=newStatus;r.resolved_at=fields.resolved_at;
     var match=allData.find(d=>d._source==='whatsapp'&&d._tk===r);
@@ -2976,6 +2988,16 @@ async function tkChangeTipoSolicitud(){
   }
 }
 
+// ¿Esta incidencia necesita categoría de solución para cerrarse? (misma regla que el trigger)
+function _tkPideCatSol(r){return !!r&&!/cancelac/i.test(r.tipo||'')&&(r.canal_origen||'cx')==='cx';}
+// Lleva al agente al campo que le falta: lo desplaza a la vista, lo enfoca y lo resalta unos segundos.
+function _cxResaltar(ids){
+  ids.forEach((id,i)=>{var el=document.getElementById(id);if(!el)return;
+    var sec=el.closest('details');if(sec)sec.open=true;   // el campo puede estar en una sección plegada
+    if(i===0){el.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>el.focus(),300);}
+    el.style.outline='3px solid var(--amber)';el.style.outlineOffset='2px';
+    setTimeout(()=>{el.style.outline='';el.style.outlineOffset='';},5000);});
+}
 // Mismo catálogo que el bot (calidad_datos.CATEGORIAS_SOLUCION)
 const CATEGORIAS_SOLUCION=['Logística e Instalación','Mantenimiento y Limpieza','Percepción y Preferencias del Cliente','Manipulación Externa','Remplazo de equipo Dañado'];
 async function tkChangeCatSol(el,folio){
@@ -2987,6 +3009,8 @@ async function tkChangeCatSol(el,folio){
     const{error}=await sb.from('tickets').update({categoria_solucion:nueva}).eq('folio',r.folio);
     if(error)throw error;
     r.categoria_solucion=nueva;
+    var box=document.getElementById('tk-catsol-box');if(box&&nueva)box.style.borderColor='var(--border)';
+    var stMsg=document.getElementById('tk-status-msg');if(stMsg&&nueva&&/Categoría de solución/.test(stMsg.textContent)){stMsg.textContent='Listo: ya puedes cerrar el ticket';stMsg.style.color='var(--green)';}
     msgEl.textContent='✓ Guardado';msgEl.style.color='var(--green)';
     setTimeout(()=>{if(msgEl)msgEl.textContent='';},2000);
   }catch(e){
