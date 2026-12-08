@@ -2858,8 +2858,9 @@ function tkOpenModal(idx){
     h+='<div style="display:flex;align-items:center;gap:12px;margin-top:4px">';
     h+='<select class="status-select" id="tk-catsol-sel" onchange="tkChangeCatSol(this,\''+esc(r.folio)+'\')"'+(puedeEditar()?'':' disabled')+'>';
     h+='<option value="">Sin asignar</option>';
-    CATEGORIAS_SOLUCION.forEach(c=>{h+='<option value="'+esc(c)+'"'+(curCatSol===c?' selected':'')+'>'+esc(c)+'</option>';});
-    if(curCatSol&&CATEGORIAS_SOLUCION.indexOf(curCatSol)<0)h+='<option value="'+esc(curCatSol)+'" selected>'+esc(curCatSol)+'</option>';
+    var catsSol=catSolDe(r.servicio);
+    catsSol.forEach(c=>{h+='<option value="'+esc(c)+'"'+(curCatSol===c?' selected':'')+'>'+esc(c)+'</option>';});
+    if(curCatSol&&catsSol.indexOf(curCatSol)<0)h+='<option value="'+esc(curCatSol)+'" selected>'+esc(curCatSol)+'</option>';
     h+='</select><span class="status-msg" id="tk-catsol-msg"></span></div></div>';
   }
   // Zona editable
@@ -2998,8 +2999,16 @@ function _cxResaltar(ids){
     el.style.outline='3px solid var(--amber)';el.style.outlineOffset='2px';
     setTimeout(()=>{el.style.outline='';el.style.outlineOffset='';},5000);});
 }
-// Mismo catálogo que el bot (calidad_datos.CATEGORIAS_SOLUCION)
+// Mismo catálogo que el bot (calidad_datos.CATEGORIAS_SOLUCION_POR_SERVICIO). Cada marca
+// cierra con el suyo; Weldex, Dudas y sin servicio usan la lista general.
 const CATEGORIAS_SOLUCION=['Logística e Instalación','Mantenimiento y Limpieza','Percepción y Preferencias del Cliente','Manipulación Externa','Remplazo de equipo Dañado'];
+const CATEGORIAS_SOLUCION_GENERAL=['Orientación / duda resuelta','Canalizado a otra área','Canalizado a Ventas','Sin respuesta del cliente'];
+const CATEGORIAS_SOLUCION_POR_SERVICIO={
+  'Aromatex':CATEGORIAS_SOLUCION,
+  'Pestex':['Programación de servicio','Refuerzo por plaga','Documentación (certificado / licencia)','Facturación y pagos','Canalizado a KAM o Ventas','Orientación / duda resuelta'],
+  'Café Origen Selecto':['Reparación o ajuste del equipo','Remplazo de equipo','Calibración y receta','Reposición o entrega de insumos','Capacitación al personal','Facturación y pagos']
+};
+function catSolDe(servicio){return CATEGORIAS_SOLUCION_POR_SERVICIO[String(servicio||'').trim()]||CATEGORIAS_SOLUCION_GENERAL;}
 async function tkChangeCatSol(el,folio){
   var r=tkAll.find(t=>t.folio===folio);if(!r)return;
   var nueva=el.value||null;
